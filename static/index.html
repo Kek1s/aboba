@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QuizGen — Генератор викторин</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --primary: #4f46e5;
+      --primary-light: #818cf8;
+      --success: #16a34a;
+      --danger: #dc2626;
+      --warning: #d97706;
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --border: #e2e8f0;
+      --text: #1e293b;
+      --muted: #64748b;
+      --radius: 12px;
+      --shadow: 0 1px 3px rgba(0,0,0,.1), 0 1px 2px rgba(0,0,0,.06);
+    }
+
+    body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+
+    /* ── Layout ── */
+    .app { display: flex; flex-direction: column; min-height: 100vh; }
+    nav { background: var(--primary); color: #fff; padding: 0 24px; height: 60px; display: flex; align-items: center; justify-content: space-between; box-shadow: var(--shadow); position: sticky; top: 0; z-index: 100; }
+    nav .brand { font-size: 1.25rem; font-weight: 700; letter-spacing: -.5px; }
+    nav .nav-actions { display: flex; gap: 12px; align-items: center; }
+    main { flex: 1; padding: 32px 24px; max-width: 960px; margin: 0 auto; width: 100%; }
+
+    /* ── Cards ── */
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px; box-shadow: var(--shadow); }
+    .card + .card { margin-top: 20px; }
+    .card h2 { font-size: 1.1rem; font-weight: 600; margin-bottom: 16px; }
+
+    /* ── Buttons ── */
+    .btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 18px; border-radius: 8px; font-size: .875rem; font-weight: 500; cursor: pointer; border: none; transition: opacity .15s, transform .1s; }
+    .btn:hover { opacity: .9; }
+    .btn:active { transform: scale(.97); }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-danger  { background: var(--danger);  color: #fff; }
+    .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text); }
+    .btn-sm { padding: 5px 12px; font-size: .8rem; }
+    .btn:disabled { opacity: .5; cursor: not-allowed; }
+
+    /* ── Forms ── */
+    .form-group { margin-bottom: 16px; }
+    label { display: block; font-size: .85rem; font-weight: 500; margin-bottom: 6px; color: var(--muted); }
+    input, select, textarea { width: 100%; padding: 9px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: .9rem; background: var(--bg); color: var(--text); outline: none; transition: border-color .15s; }
+    input:focus, select:focus, textarea:focus { border-color: var(--primary); }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .form-row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+
+    /* ── Chips (question types) ── */
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip { padding: 5px 14px; border-radius: 20px; border: 1px solid var(--border); font-size: .8rem; cursor: pointer; transition: all .15s; }
+    .chip.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+    /* ── Quiz list ── */
+    .quiz-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+    .quiz-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; transition: box-shadow .15s; }
+    .quiz-card:hover { box-shadow: 0 4px 12px rgba(0,0,0,.1); }
+    .quiz-card .title { font-weight: 600; margin-bottom: 6px; }
+    .quiz-card .meta { font-size: .8rem; color: var(--muted); }
+    .quiz-card .actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: .75rem; font-weight: 500; }
+    .badge-draft     { background: #fef3c7; color: var(--warning); }
+    .badge-published { background: #dcfce7; color: var(--success); }
+    .badge-archived  { background: #f1f5f9; color: var(--muted); }
+
+    /* ── Question editor ── */
+    .question-item { border: 1px solid var(--border); border-radius: 8px; padding: 16px; margin-bottom: 12px; background: var(--bg); }
+    .question-item .q-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 12px; }
+    .question-item .q-num { font-size: .75rem; font-weight: 600; color: var(--primary); background: #ede9fe; padding: 2px 8px; border-radius: 12px; white-space: nowrap; }
+    .answer-item { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+    .answer-item input[type=text] { flex: 1; }
+    .answer-item .correct-toggle { cursor: pointer; font-size: 1.1rem; }
+
+    /* ── Player ── */
+    .player { max-width: 680px; margin: 0 auto; }
+    .progress-bar { height: 6px; background: var(--border); border-radius: 3px; margin-bottom: 24px; }
+    .progress-fill { height: 100%; background: var(--primary); border-radius: 3px; transition: width .3s; }
+    .question-text { font-size: 1.2rem; font-weight: 600; margin-bottom: 20px; line-height: 1.5; }
+    .answer-option { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 2px solid var(--border); border-radius: 10px; margin-bottom: 10px; cursor: pointer; transition: all .15s; }
+    .answer-option:hover { border-color: var(--primary-light); background: #f5f3ff; }
+    .answer-option.selected { border-color: var(--primary); background: #ede9fe; }
+    .answer-option.correct  { border-color: var(--success); background: #dcfce7; }
+    .answer-option.wrong    { border-color: var(--danger);  background: #fee2e2; }
+    .option-marker { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: .75rem; font-weight: 700; flex-shrink: 0; }
+    .timer { font-size: .85rem; color: var(--muted); text-align: right; margin-bottom: 8px; }
+    .timer.urgent { color: var(--danger); font-weight: 600; }
+
+    /* ── Stats ── */
+    .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 20px; }
+    .stat-box { text-align: center; padding: 16px; background: var(--bg); border-radius: 8px; border: 1px solid var(--border); }
+    .stat-box .value { font-size: 2rem; font-weight: 700; color: var(--primary); }
+    .stat-box .label { font-size: .8rem; color: var(--muted); margin-top: 4px; }
+    .q-stat-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+    .q-stat-bar { flex: 1; height: 8px; background: var(--border); border-radius: 4px; }
+    .q-stat-fill { height: 100%; background: var(--success); border-radius: 4px; }
+    .q-stat-pct { font-size: .85rem; font-weight: 600; width: 42px; text-align: right; }
+
+    /* ── Auth page ── */
+    .auth-page { display: flex; align-items: center; justify-content: center; min-height: 80vh; }
+    .auth-card { width: 100%; max-width: 420px; padding: 36px; }
+    .auth-tabs { display: flex; gap: 0; margin-bottom: 24px; border-bottom: 2px solid var(--border); }
+    .auth-tab { flex: 1; text-align: center; padding: 10px; cursor: pointer; font-weight: 500; color: var(--muted); transition: all .15s; }
+    .auth-tab.active { color: var(--primary); border-bottom: 2px solid var(--primary); margin-bottom: -2px; }
+
+    /* ── Alerts ── */
+    .alert { padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; font-size: .9rem; }
+    .alert-error   { background: #fee2e2; color: var(--danger); }
+    .alert-success { background: #dcfce7; color: var(--success); }
+    .alert-info    { background: #dbeafe; color: #1d4ed8; }
+
+    /* ── Spinner ── */
+    .spinner { display: inline-block; width: 20px; height: 20px; border: 3px solid rgba(255,255,255,.3); border-top-color: #fff; border-radius: 50%; animation: spin .7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Upload zone ── */
+    .upload-zone { border: 2px dashed var(--border); border-radius: 10px; padding: 24px; text-align: center; cursor: pointer; transition: all .15s; }
+    .upload-zone:hover, .upload-zone.drag-over { border-color: var(--primary); background: #f5f3ff; }
+    .upload-zone .icon { font-size: 2rem; margin-bottom: 8px; }
+    .upload-zone p { font-size: .85rem; color: var(--muted); }
+
+    /* ── Toast ── */
+    #toast { position: fixed; bottom: 24px; right: 24px; background: #1e293b; color: #fff; padding: 12px 20px; border-radius: 10px; font-size: .875rem; opacity: 0; transform: translateY(10px); transition: all .25s; pointer-events: none; z-index: 999; max-width: 320px; }
+    #toast.show { opacity: 1; transform: translateY(0); }
+
+    /* ── Utilities ── */
+    .flex { display: flex; }
+    .items-center { align-items: center; }
+    .gap-2 { gap: 8px; }
+    .gap-3 { gap: 12px; }
+    .justify-between { justify-content: space-between; }
+    .mt-4 { margin-top: 16px; }
+    .mb-2 { margin-bottom: 8px; }
+    .text-muted { color: var(--muted); font-size: .875rem; }
+    .hidden { display: none !important; }
+    .w-full { width: 100%; }
+
+    @media (max-width: 600px) {
+      .form-row, .form-row-3 { grid-template-columns: 1fr; }
+      .stat-grid { grid-template-columns: 1fr; }
+      .quiz-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+  <nav>
+    <span class="brand">🎯 QuizGen</span>
+    <div class="nav-actions" id="navActions">
+      <span id="navUserName" class="text-muted" style="color:#c7d2fe;font-size:.85rem;"></span>
+      <button class="btn btn-outline" style="color:#fff;border-color:rgba(255,255,255,.3)" onclick="logout()" id="btnLogout">Выйти</button>
+    </div>
+  </nav>
+
+  <main id="app"><!-- views rendered here --></main>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════════════════════
+const state = {
+  token: localStorage.getItem('qg_token'),
+  user:  JSON.parse(localStorage.getItem('qg_user') || 'null'),
+  currentQuiz: null,
+  selectedTypes: ['single', 'multiple'],
+  uploadedFile: null,
+};
+
+// ═══════════════════════════════════════════════════════════════════════════
+// ROUTER  (hash-based)
+// ═══════════════════════════════════════════════════════════════════════════
+function route() {
+  const hash = location.hash || '#/';
+  const app = document.getElementById('app');
+
+  // Play route — no auth needed
+  const playMatch = hash.match(/^#\/play\/(.+)$/);
+  if (playMatch) { renderPlayer(playMatch[1], app); return; }
+
+  if (!state.token) { renderAuth(app); updateNav(false); return; }
+  updateNav(true);
+
+  if (hash === '#/' || hash === '#/quizzes')  { renderDashboard(app); return; }
+  const genMatch  = hash.match(/^#\/generate$/);
+  if (genMatch)  { renderGenerate(app); return; }
+  const editMatch = hash.match(/^#\/quiz\/([^/]+)(?:\/edit)?$/);
+  if (editMatch) { renderEditor(editMatch[1], app); return; }
+  const statsMatch = hash.match(/^#\/quiz\/([^/]+)\/stats$/);
+  if (statsMatch){ renderStats(statsMatch[1], app); return; }
+
+  renderDashboard(app);
+}
+
+window.addEventListener('hashchange', route);
+window.addEventListener('DOMContentLoaded', route);
+
+function navigate(hash) { location.hash = hash; }
+
+// ═══════════════════════════════════════════════════════════════════════════
+// NAV
+// ═══════════════════════════════════════════════════════════════════════════
+function updateNav(loggedIn) {
+  document.getElementById('btnLogout').classList.toggle('hidden', !loggedIn);
+  document.getElementById('navUserName').textContent = loggedIn && state.user ? state.user.name : '';
+}
+
+function logout() {
+  localStorage.removeItem('qg_token');
+  localStorage.removeItem('qg_user');
+  state.token = null; state.user = null;
+  navigate('#/');
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// API HELPERS
+// ═══════════════════════════════════════════════════════════════════════════
+async function api(method, path, body, isFormData = false) {
+  const headers = {};
+  if (state.token) headers['Authorization'] = 'Bearer ' + state.token;
+  if (!isFormData) headers['Content-Type'] = 'application/json';
+
+  const res = await fetch('/api' + path, {
+    method,
+    headers,
+    body: isFormData ? body : (body ? JSON.stringify(body) : undefined),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Ошибка запроса');
+  return data;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// TOAST
+// ═══════════════════════════════════════════════════════════════════════════
+function toast(msg, type = 'info') {
+  const el = document.getElementById('toast');
+  const colors = { error: '#dc2626', success: '#16a34a', info: '#1e293b' };
+  el.style.background = colors[type] || colors.info;
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 3500);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// AUTH VIEW
+// ═══════════════════════════════════════════════════════════════════════════
+function renderAuth(app) {
+  app.innerHTML = `
+  <div class="auth-page">
+    <div class="card auth-card">
+      <div class="auth-tabs">
+        <div class="auth-tab active" id="tabLogin" onclick="switchTab('login')">Вход</div>
+        <div class="auth-tab" id="tabReg" onclick="switchTab('reg')">Регистрация</div>
+      </div>
+      <div id="authAlert"></div>
+      <div id="loginForm">
+        <div class="form-group"><label>Email</label><input id="loginEmail" type="email" placeholder="teacher@school.ru"></div>
+        <div class="form-group"><label>Пароль</label><input id="loginPass" type="password" placeholder="••••••••"></div>
+        <button class="btn btn-primary w-full" onclick="doLogin()">Войти</button>
+      </div>
+      <div id="regForm" class="hidden">
+        <div class="form-group"><label>Имя</label><input id="regName" placeholder="Имя Фамилия"></div>
+        <div class="form-group"><label>Email</label><input id="regEmail" type="email" placeholder="teacher@school.ru"></div>
+        <div class="form-group"><label>Пароль (мин. 8 символов)</label><input id="regPass" type="password" placeholder="••••••••"></div>
+        <button class="btn btn-primary w-full" onclick="doRegister()">Создать аккаунт</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function switchTab(tab) {
+  document.getElementById('loginForm').classList.toggle('hidden', tab !== 'login');
+  document.getElementById('regForm').classList.toggle('hidden',   tab !== 'reg');
+  document.getElementById('tabLogin').classList.toggle('active', tab === 'login');
+  document.getElementById('tabReg').classList.toggle('active',   tab === 'reg');
+}
+
+async function doLogin() {
+  try {
+    const data = await api('POST', '/auth/login', {
+      email: document.getElementById('loginEmail').value,
+      password: document.getElementById('loginPass').value,
+    });
+    saveAuth(data);
+  } catch(e) { showAuthAlert(e.message); }
+}
+
+async function doRegister() {
+  try {
+    const data = await api('POST', '/auth/register', {
+      email: document.getElementById('regEmail').value,
+      name:  document.getElementById('regName').value,
+      password: document.getElementById('regPass').value,
+    });
+    saveAuth(data);
+  } catch(e) { showAuthAlert(e.message); }
+}
+
+function saveAuth(data) {
+  state.token = data.token; state.user = data.user;
+  localStorage.setItem('qg_token', data.token);
+  localStorage.setItem('qg_user', JSON.stringify(data.user));
+  navigate('#/');
+}
+
+function showAuthAlert(msg) {
+  document.getElementById('authAlert').innerHTML = `<div class="alert alert-error">${msg}</div>`;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// DASHBOARD
+// ═══════════════════════════════════════════════════════════════════════════
+async function renderDashboard(app) {
+  app.innerHTML = `
+  <div class="flex justify-between items-center mb-2" style="margin-bottom:20px">
+    <h1 style="font-size:1.4rem;font-weight:700">Мои викторины</h1>
+    <button class="btn btn-primary" onclick="navigate('#/generate')">+ Создать викторину</button>
+  </div>
+  <div id="quizList"><p class="text-muted">Загрузка…</p></div>`;
+
+  try {
+    const data = await api('GET', '/quizzes');
+    const quizzes = data.quizzes || [];
+    const el = document.getElementById('quizList');
+
+    if (quizzes.length === 0) {
+      el.innerHTML = `<div class="card" style="text-align:center;padding:40px">
+        <p style="font-size:1.5rem;margin-bottom:8px">📝</p>
+        <p class="text-muted">Викторин пока нет. Создайте первую!</p>
+      </div>`;
+      return;
+    }
+
+    el.innerHTML = `<div class="quiz-grid">${quizzes.map(q => `
+      <div class="quiz-card">
+        <div class="title">${esc(q.title)}</div>
+        <div class="meta" style="margin-bottom:8px">${esc(q.subject)} · ${esc(q.grade)} · ${esc(q.topic)}</div>
+        <span class="badge badge-${q.status}">${q.status === 'draft' ? 'Черновик' : q.status === 'published' ? 'Опубликована' : 'Архив'}</span>
+        <div class="actions">
+          <button class="btn btn-outline btn-sm" onclick="navigate('#/quiz/${q.id}')">Редактировать</button>
+          <button class="btn btn-outline btn-sm" onclick="navigate('#/quiz/${q.id}/stats')">Статистика</button>
+          ${q.status === 'published' ? `<button class="btn btn-success btn-sm" onclick="createSessionPrompt('${q.id}')">▶ Раздать</button>` : `<button class="btn btn-primary btn-sm" onclick="publishQuiz('${q.id}')">Опубликовать</button>`}
+        </div>
+      </div>`).join('')}</div>`;
+  } catch(e) { toast(e.message, 'error'); }
+}
+
+async function publishQuiz(id) {
+  try {
+    await api('POST', `/quizzes/${id}/publish`);
+    toast('Викторина опубликована!', 'success');
+    renderDashboard(document.getElementById('app'));
+  } catch(e) { toast(e.message, 'error'); }
+}
+
+async function createSessionPrompt(quizId) {
+  const name = prompt('Имя ученика (необязательно):') || '';
+  try {
+    const data = await api('POST', `/quizzes/${quizId}/sessions`, { student_name: name });
+    const link = location.origin + '/#/play/' + data.session.token;
+    prompt('Ссылка для ученика (скопируйте):', link);
+  } catch(e) { toast(e.message, 'error'); }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// GENERATE VIEW
+// ═══════════════════════════════════════════════════════════════════════════
+function renderGenerate(app) {
+  app.innerHTML = `
+  <div style="max-width:680px;margin:0 auto">
+    <div class="flex items-center gap-2 mb-2" style="margin-bottom:20px">
+      <button class="btn btn-outline btn-sm" onclick="navigate('#/')">← Назад</button>
+      <h1 style="font-size:1.3rem;font-weight:700">Новая викторина</h1>
+    </div>
+
+    <div class="card">
+      <h2>Контекст</h2>
+      <div class="form-row">
+        <div class="form-group"><label>Предмет</label><input id="genSubject" placeholder="Математика"></div>
+        <div class="form-group"><label>Класс</label><input id="genGrade" placeholder="7 класс"></div>
+      </div>
+      <div class="form-group"><label>Тема</label><input id="genTopic" placeholder="Линейные уравнения"></div>
+
+      <label>Типы вопросов</label>
+      <div class="chips" style="margin:8px 0 16px">
+        <div class="chip active" data-type="single" onclick="toggleType(this)">Одиночный выбор</div>
+        <div class="chip active" data-type="multiple" onclick="toggleType(this)">Множественный выбор</div>
+        <div class="chip" data-type="true_false" onclick="toggleType(this)">Верно / Неверно</div>
+      </div>
+
+      <div class="form-row-3">
+        <div class="form-group"><label>Кол-во вопросов</label><input id="genCount" type="number" value="10" min="1" max="30"></div>
+        <div class="form-group"><label>Лимит времени (сек)</label><input id="genTimeLimit" type="number" placeholder="Без лимита" min="10"></div>
+        <div class="form-group"><label>Попыток</label><input id="genAttempts" type="number" value="1" min="1" max="10"></div>
+      </div>
+    </div>
+
+    <div class="card mt-4">
+      <h2>Учебный материал (необязательно)</h2>
+      <div class="upload-zone" id="uploadZone" onclick="document.getElementById('fileInput').click()">
+        <div class="icon">📄</div>
+        <p>Загрузите TXT, PDF, DOCX или PPTX</p>
+        <p style="margin-top:4px;font-size:.75rem;color:#94a3b8">или нажмите для выбора</p>
+        <div id="fileName" style="margin-top:8px;font-weight:500;color:var(--primary)"></div>
+      </div>
+      <input type="file" id="fileInput" class="hidden" accept=".txt,.pdf,.docx,.pptx" onchange="onFileSelect(this)">
+    </div>
+
+    <div id="genAlert" style="margin-top:16px"></div>
+    <button class="btn btn-primary" style="margin-top:16px;width:100%;justify-content:center" onclick="doGenerate()" id="btnGenerate">
+      ✨ Сгенерировать викторину
+    </button>
+  </div>`;
+
+  // Drag & drop
+  const zone = document.getElementById('uploadZone');
+  zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag-over'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+  zone.addEventListener('drop', e => {
+    e.preventDefault(); zone.classList.remove('drag-over');
+    if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]);
+  });
+}
+
+function toggleType(el) {
+  el.classList.toggle('active');
+}
+
+function onFileSelect(input) { if (input.files[0]) setFile(input.files[0]); }
+
+function setFile(file) {
+  state.uploadedFile = file;
+  document.getElementById('fileName').textContent = '✓ ' + file.name;
+}
+
+async function doGenerate() {
+  const subject = document.getElementById('genSubject').value.trim();
+  const grade   = document.getElementById('genGrade').value.trim();
+  const topic   = document.getElementById('genTopic').value.trim();
+
+  if (!subject || !grade || !topic) {
+    document.getElementById('genAlert').innerHTML = '<div class="alert alert-error">Заполните предмет, класс и тему</div>';
+    return;
+  }
+
+  const types = [...document.querySelectorAll('.chip.active')].map(c => c.dataset.type);
+  if (types.length === 0) {
+    document.getElementById('genAlert').innerHTML = '<div class="alert alert-error">Выберите хотя бы один тип вопросов</div>';
+    return;
+  }
+
+  const btn = document.getElementById('btnGenerate');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Генерация…';
+  document.getElementById('genAlert').innerHTML = '<div class="alert alert-info">Запрос к ИИ… это может занять до 30 секунд</div>';
+
+  try {
+    const fd = new FormData();
+    fd.append('subject', subject);
+    fd.append('grade', grade);
+    fd.append('topic', topic);
+    fd.append('question_count', document.getElementById('genCount').value || '10');
+    const tl = document.getElementById('genTimeLimit').value;
+    if (tl) fd.append('time_limit_secs', tl);
+    fd.append('attempt_limit', document.getElementById('genAttempts').value || '1');
+    types.forEach(t => fd.append('question_types', t));
+    if (state.uploadedFile) fd.append('file', state.uploadedFile);
+
+    const quiz = await api('POST', '/quizzes/generate', fd, true);
+    toast('Викторина создана!', 'success');
+    navigate('#/quiz/' + quiz.id);
+  } catch(e) {
+    document.getElementById('genAlert').innerHTML = `<div class="alert alert-error">${e.message}</div>`;
+    btn.disabled = false;
+    btn.innerHTML = '✨ Сгенерировать викторину';
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// EDITOR VIEW
+// ═══════════════════════════════════════════════════════════════════════════
+async function renderEditor(quizId, app) {
+  app.innerHTML = '<p class="text-muted">Загрузка…</p>';
+  try {
+    const quiz = await api('GET', `/quizzes/${quizId}`);
+    state.currentQuiz = JSON.parse(JSON.stringify(quiz)); // deep copy
+
+    renderEditorUI(app);
+  } catch(e) { app.innerHTML = `<div class="alert alert-error">${e.message}</div>`; }
+}
+
+function renderEditorUI(app) {
+  const q = state.currentQuiz;
+  app.innerHTML = `
+  <div style="max-width:780px;margin:0 auto">
+    <div class="flex justify-between items-center" style="margin-bottom:20px">
+      <div class="flex items-center gap-2">
+        <button class="btn btn-outline btn-sm" onclick="navigate('#/')">← Назад</button>
+        <h1 style="font-size:1.2rem;font-weight:700">Редактор</h1>
+      </div>
+      <div class="flex gap-2">
+        <button class="btn btn-success btn-sm" onclick="saveQuiz()">💾 Сохранить</button>
+        <button class="btn btn-primary btn-sm" onclick="publishQuiz('${q.id}')">🚀 Опубликовать</button>
+      </div>
+    </div>
+
+    <div class="card mb-2">
+      <div class="form-row">
+        <div class="form-group"><label>Название</label><input id="eTitle" value="${esc(q.title)}"></div>
+        <div class="form-group"><label>Тема</label><input id="eTopic" value="${esc(q.topic)}"></div>
+      </div>
+      <div class="form-row-3">
+        <div class="form-group"><label>Предмет</label><input id="eSubject" value="${esc(q.subject)}"></div>
+        <div class="form-group"><label>Класс</label><input id="eGrade" value="${esc(q.grade)}"></div>
+        <div class="form-group"><label>Лимит (сек)</label><input id="eTimeLimit" type="number" value="${q.time_limit_secs || ''}"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Попыток</label><input id="eAttempts" type="number" value="${q.attempt_limit || 1}"></div>
+        <div class="form-group" style="display:flex;align-items:flex-end;gap:16px;padding-bottom:2px">
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:.85rem">
+            <input type="checkbox" id="eShuffle" ${q.shuffle_questions ? 'checked' : ''}> Перемешать вопросы
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:.85rem">
+            <input type="checkbox" id="eShuffleA" ${q.shuffle_answers ? 'checked' : ''}> Перемешать ответы
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex justify-between items-center" style="margin:20px 0 12px">
+      <h2 style="font-size:1rem;font-weight:600">Вопросы (${(q.questions||[]).length})</h2>
+      <button class="btn btn-outline btn-sm" onclick="addQuestion()">+ Добавить вопрос</button>
+    </div>
+    <div id="questionsList">${renderQuestions(q.questions || [])}</div>
+  </div>`;
+}
+
+function renderQuestions(questions) {
+  return questions.map((q, qi) => `
+  <div class="question-item" id="qi-${qi}">
+    <div class="q-header">
+      <span class="q-num">Вопрос ${qi + 1} · ${typeLabel(q.type)}</span>
+      <div class="flex gap-2">
+        <select onchange="state.currentQuiz.questions[${qi}].type=this.value;rerenderQuestion(${qi})" style="font-size:.8rem;padding:4px 8px;width:auto">
+          <option value="single" ${q.type==='single'?'selected':''}>Одиночный</option>
+          <option value="multiple" ${q.type==='multiple'?'selected':''}>Множественный</option>
+          <option value="true_false" ${q.type==='true_false'?'selected':''}>Верно/Нет</option>
+        </select>
+        <button class="btn btn-danger btn-sm" onclick="removeQuestion(${qi})">✕</button>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Текст вопроса</label>
+      <textarea rows="2" oninput="state.currentQuiz.questions[${qi}].text=this.value" style="resize:vertical">${esc(q.text)}</textarea>
+    </div>
+    <label style="font-size:.8rem;font-weight:500;color:var(--muted);margin-bottom:8px;display:block">Варианты ответов <span style="font-weight:400">(✓ = правильный)</span></label>
+    ${(q.answers||[]).map((a,ai) => `
+    <div class="answer-item">
+      <span class="correct-toggle" onclick="toggleCorrect(${qi},${ai})" title="Правильный ответ">${a.is_correct ? '✅' : '⬜'}</span>
+      <input type="text" value="${esc(a.text)}" oninput="state.currentQuiz.questions[${qi}].answers[${ai}].text=this.value">
+      <button class="btn btn-outline btn-sm" onclick="removeAnswer(${qi},${ai})">✕</button>
+    </div>`).join('')}
+    <button class="btn btn-outline btn-sm" style="margin-top:6px" onclick="addAnswer(${qi})">+ Ответ</button>
+    <div class="form-group" style="margin-top:12px">
+      <label>Пояснение (показывается после ответа)</label>
+      <input value="${esc(q.explanation||'')}" oninput="state.currentQuiz.questions[${qi}].explanation=this.value" placeholder="Почему правильный ответ верен…">
+    </div>
+  </div>`).join('');
+}
+
+function rerenderQuestion(qi) {
+  const el = document.getElementById(`qi-${qi}`);
+  if (el) el.outerHTML = renderQuestions([state.currentQuiz.questions[qi]]).replace('id="qi-0"', `id="qi-${qi}"`);
+}
+
+function typeLabel(t) {
+  return { single: 'Одиночный', multiple: 'Множественный', true_false: 'Верно/Нет' }[t] || t;
+}
+
+function toggleCorrect(qi, ai) {
+  const q = state.currentQuiz.questions[qi];
+  if (q.type === 'single' || q.type === 'true_false') {
+    q.answers.forEach((a,i) => a.is_correct = i === ai);
+  } else {
+    q.answers[ai].is_correct = !q.answers[ai].is_correct;
+  }
+  document.getElementById('questionsList').innerHTML = renderQuestions(state.currentQuiz.questions);
+}
+
+function addAnswer(qi) {
+  state.currentQuiz.questions[qi].answers.push({ text: '', is_correct: false });
+  document.getElementById('questionsList').innerHTML = renderQuestions(state.currentQuiz.questions);
+}
+
+function removeAnswer(qi, ai) {
+  state.currentQuiz.questions[qi].answers.splice(ai, 1);
+  document.getElementById('questionsList').innerHTML = renderQuestions(state.currentQuiz.questions);
+}
+
+function addQuestion() {
+  state.currentQuiz.questions.push({
+    type: 'single', text: 'Новый вопрос', explanation: '',
+    answers: [
+      { text: 'Правильный ответ', is_correct: true },
+      { text: 'Дистрактор 1', is_correct: false },
+      { text: 'Дистрактор 2', is_correct: false },
+    ]
+  });
+  document.getElementById('questionsList').innerHTML = renderQuestions(state.currentQuiz.questions);
+}
+
+function removeQuestion(qi) {
+  if (!confirm('Удалить вопрос?')) return;
+  state.currentQuiz.questions.splice(qi, 1);
+  document.getElementById('questionsList').innerHTML = renderQuestions(state.currentQuiz.questions);
+}
+
+async function saveQuiz() {
+  const q = state.currentQuiz;
+  q.title   = document.getElementById('eTitle').value;
+  q.topic   = document.getElementById('eTopic').value;
+  q.subject = document.getElementById('eSubject').value;
+  q.grade   = document.getElementById('eGrade').value;
+  const tl = document.getElementById('eTimeLimit').value;
+  q.time_limit_secs = tl ? parseInt(tl) : null;
+  q.attempt_limit   = parseInt(document.getElementById('eAttempts').value) || 1;
+  q.shuffle_questions = document.getElementById('eShuffle').checked;
+  q.shuffle_answers   = document.getElementById('eShuffleA').checked;
+
+  try {
+    await api('PUT', `/quizzes/${q.id}`, q);
+    toast('Сохранено!', 'success');
+  } catch(e) { toast(e.message, 'error'); }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STATS VIEW
+// ═══════════════════════════════════════════════════════════════════════════
+async function renderStats(quizId, app) {
+  app.innerHTML = '<p class="text-muted">Загрузка…</p>';
+  try {
+    const stats = await api('GET', `/quizzes/${quizId}/stats`);
+    app.innerHTML = `
+    <div style="max-width:680px;margin:0 auto">
+      <div class="flex items-center gap-2" style="margin-bottom:20px">
+        <button class="btn btn-outline btn-sm" onclick="navigate('#/')">← Назад</button>
+        <h1 style="font-size:1.2rem;font-weight:700">${esc(stats.title)} — Статистика</h1>
+      </div>
+
+      <div class="stat-grid">
+        <div class="stat-box"><div class="value">${stats.total_sessions}</div><div class="label">Всего сессий</div></div>
+        <div class="stat-box"><div class="value">${stats.completed}</div><div class="label">Завершили</div></div>
+        <div class="stat-box"><div class="value">${stats.avg_score.toFixed(1)}%</div><div class="label">Средний балл</div></div>
+      </div>
+
+      <div class="card">
+        <h2>По вопросам</h2>
+        ${(stats.questions||[]).map(q => {
+          const pct = q.total_count > 0 ? Math.round(q.correct_count / q.total_count * 100) : 0;
+          return `<div class="q-stat-row">
+            <div style="flex:1;min-width:0">
+              <div style="font-size:.85rem;margin-bottom:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(q.text)}">${esc(q.text)}</div>
+              <div class="q-stat-bar"><div class="q-stat-fill" style="width:${pct}%"></div></div>
+            </div>
+            <div class="q-stat-pct">${pct}%</div>
+          </div>`;
+        }).join('')}
+      </div>
+    </div>`;
+  } catch(e) { app.innerHTML = `<div class="alert alert-error">${e.message}</div>`; }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// PLAYER VIEW (student)
+// ═══════════════════════════════════════════════════════════════════════════
+let playerState = {};
+
+async function renderPlayer(token, app) {
+  app.innerHTML = '<p class="text-muted" style="text-align:center;padding:40px">Загрузка викторины…</p>';
+  try {
+    const data = await api('GET', `/sessions/${token}`);
+    const { session, questions } = data;
+
+    if (session.finished_at) {
+      app.innerHTML = `<div class="player"><div class="card" style="text-align:center;padding:40px">
+        <p style="font-size:2rem;margin-bottom:8px">🏁</p>
+        <h2>Викторина уже завершена</h2>
+        <p class="text-muted" style="margin-top:8px">Результат: ${session.score != null ? session.score.toFixed(1) + '%' : 'н/д'}</p>
+      </div></div>`;
+      return;
+    }
+
+    if (!questions || questions.length === 0) {
+      app.innerHTML = `<div class="player"><div class="card">Вопросы не найдены</div></div>`;
+      return;
+    }
+
+    playerState = {
+      token, session, questions,
+      currentIdx: 0,
+      answers: {},    // questionId -> [answerId, ...]
+      timeLimitSecs: session.time_limit_secs || null,
+      timerInterval: null,
+      secsLeft: null,
+    };
+
+    renderQuestion(app);
+  } catch(e) {
+    app.innerHTML = `<div class="player"><div class="alert alert-error">${e.message}</div></div>`;
+  }
+}
+
+function renderQuestion(app) {
+  const { questions, currentIdx } = playerState;
+  const q = questions[currentIdx];
+  const progress = Math.round((currentIdx / questions.length) * 100);
+
+  clearInterval(playerState.timerInterval);
+
+  // Per-question time limit
+  const tl = q.time_limit_secs || playerState.timeLimitSecs;
+  playerState.secsLeft = tl || null;
+
+  app.innerHTML = `
+  <div class="player">
+    <div class="flex justify-between items-center" style="margin-bottom:8px">
+      <span class="text-muted">Вопрос ${currentIdx + 1} из ${questions.length}</span>
+      <span class="timer" id="timerEl">${tl ? `⏱ ${tl} сек` : ''}</span>
+    </div>
+    <div class="progress-bar"><div class="progress-fill" style="width:${progress}%"></div></div>
+
+    <div class="card">
+      <div class="question-text">${esc(q.text)}</div>
+      <div id="answersContainer">
+        ${q.answers.map((a, i) => `
+        <div class="answer-option" id="ao-${i}" onclick="selectAnswer('${q.id}','${a.id}',${i},'${q.type}')">
+          <div class="option-marker">${String.fromCharCode(65+i)}</div>
+          <span>${esc(a.text)}</span>
+        </div>`).join('')}
+      </div>
+      <div id="explanation" class="hidden" style="margin-top:16px;padding:12px;background:#f8fafc;border-radius:8px;font-size:.875rem;color:var(--muted)"></div>
+      <div style="display:flex;justify-content:flex-end;margin-top:20px">
+        <button class="btn btn-primary" id="btnNext" onclick="nextQuestion()" disabled>
+          ${currentIdx + 1 < questions.length ? 'Следующий →' : 'Завершить'}
+        </button>
+      </div>
+    </div>
+  </div>`;
+
+  if (tl) startTimer(tl, app);
+}
+
+function startTimer(secs, app) {
+  const el = () => document.getElementById('timerEl');
+  playerState.secsLeft = secs;
+  playerState.timerInterval = setInterval(() => {
+    playerState.secsLeft--;
+    const e = el();
+    if (e) {
+      e.textContent = `⏱ ${playerState.secsLeft} сек`;
+      if (playerState.secsLeft <= 5) e.classList.add('urgent');
+    }
+    if (playerState.secsLeft <= 0) {
+      clearInterval(playerState.timerInterval);
+      nextQuestion();
+    }
+  }, 1000);
+}
+
+function selectAnswer(qId, aId, idx, type) {
+  if (!playerState.answers[qId]) playerState.answers[qId] = [];
+
+  if (type === 'single' || type === 'true_false') {
+    playerState.answers[qId] = [aId];
+    document.querySelectorAll('.answer-option').forEach(el => el.classList.remove('selected'));
+  } else {
+    const pos = playerState.answers[qId].indexOf(aId);
+    if (pos >= 0) { playerState.answers[qId].splice(pos, 1); document.getElementById(`ao-${idx}`).classList.remove('selected'); }
+    else { playerState.answers[qId].push(aId); }
+  }
+
+  document.getElementById(`ao-${idx}`).classList.toggle('selected', playerState.answers[qId].includes(aId));
+  document.getElementById('btnNext').disabled = playerState.answers[qId].length === 0;
+}
+
+async function nextQuestion() {
+  clearInterval(playerState.timerInterval);
+  const { questions, currentIdx, token } = playerState;
+  const q = questions[currentIdx];
+  const selected = playerState.answers[q.id] || [];
+
+  // Submit answer
+  try {
+    await api('POST', `/sessions/${token}/answers`, {
+      question_id: q.id,
+      selected_answer_ids: selected,
+    });
+  } catch(e) { /* continue anyway */ }
+
+  if (currentIdx + 1 >= questions.length) {
+    // Finish
+    try { await api('POST', `/sessions/${token}/finish`, {}); } catch(e) {}
+    document.getElementById('app').innerHTML = `
+    <div class="player"><div class="card" style="text-align:center;padding:48px">
+      <p style="font-size:3rem;margin-bottom:12px">🎉</p>
+      <h2 style="font-size:1.4rem;margin-bottom:8px">Викторина завершена!</h2>
+      <p class="text-muted">Ваши ответы отправлены учителю.</p>
+    </div></div>`;
+    return;
+  }
+
+  playerState.currentIdx++;
+  renderQuestion(document.getElementById('app'));
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// UTILS
+// ═══════════════════════════════════════════════════════════════════════════
+function esc(str) {
+  return String(str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+</script>
+</body>
+</html>
